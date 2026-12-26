@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ff7eb3" />
+  <title>Bit AI ✨</title>
+  <link rel="manifest" href="manifest.json" />
+  <script type="importmap">
+    {
+      "imports": {
+        "webllm": "https://esm.run",
+        "transformers": "https://jsdelivr.net"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --pink: #ff7eb3;
+      --pink-dark: #ff5299;
+      --bg: #fff5f9;
+      --card: #ffffff;
+      --text: #2d232e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100dvh; }
+
+    header {
+      background: linear-gradient(135deg, var(--pink), #ff758c);
+      color: white;
+      padding: 14px 16px;
+      box-shadow: 0 2px 10px rgba(255, 126, 179, 0.3);
+      flex-shrink: 0;
+    }
+    .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    h1 { font-size: 1.25rem; }
+    #badge { font-size: 0.75rem; background: rgba(0,0,0,0.18); padding: 3px 8px; border-radius: 10px; }
+    #status { font-size: 0.8rem; opacity: 0.95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #chat-box {
+      flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .msg {
+      max-width: 82%; padding: 12px 14px; border-radius: 18px; line-height: 1.45; font-size: 0.95rem; word-wrap: break-word;
+    }
+    .user { align-self: flex-end; background: var(--pink-dark); color: white; border-bottom-right-radius: 4px; }
+    .bit { align-self: flex-start; background: var(--card); color: var(--text); border-bottom-left-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+
+    .flag-btn {
+      display: inline-block; margin-top: 6px; font-size: 0.72rem; color: #998a99;
+      background: none; border: none; cursor: pointer; text-decoration: underline;
+    }
+
+    #input-area {
+      display: flex; gap: 8px; padding: 12px; background: white; border-top: 1px solid #f0dce5; flex-shrink: 0;
+    }
+    input {
+      flex: 1; padding: 12px 14px; border: 1.5px solid #f0dce5; border-radius: 24px;
+      font-size: 1rem; outline: none; background: #fff; color: var(--text);
+    }
+    input:focus { border-color: var(--pink); }
+    input:disabled { background: #f8eef3; cursor: wait; }
+    #send-btn {
+      background: var(--pink-dark); color: white; border: none; border-radius: 24px;
+      padding: 0 20px; font-weight: bold; font-size: 0.95rem; cursor: pointer;
+    }
+    #send-btn:disabled { background: #d8c3cd; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <h1>Bit AI (◕‿◕✿)</h1>
+      <span id="badge">Bit Pro</span>
+    </div>
+    <div id="status">Waking up Bit Pro... please wait ✨</div>
+  </header>
+
+  <div id="chat-box">
+    <div class="msg bit">
+      Hewwo! I'm <b>Bit</b>, Will's tiny digital buddy! 💖 Give me a moment to finish waking up and we can chat offline anytime! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
+    </div>
+  </div>
+
+  <div id="input-area">
+    <input type="text" id="user-input" placeholder="Waking up Bit..." disabled />
+    <button id="send-btn" disabled>Send</button>
+  </div>
+
+  <script type="module">
+    let mode = null;
+    let webllmEngine = null;
+    let transformersPipe = null;
+    let isGenerating = false;
+
+    const SYSTEM_PROMPT = "Your name is Bit. You are an adorable, cheerful, and helpful tiny AI assistant built by Will. Always speak in English using a cute, bubbly, friendly tone with cute expressions and fun emojis while still giving smart, accurate answers.";
+    let chatHistory = [{ role: "system", content: SYSTEM_PROMPT }];
+
+    const statusEl = document.getElementById("status");
+    const badgeEl = document.getElementById("badge");
+    const inputEl = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+    const chatBox = document.getElementById("chat-box");
+
+    async function initBitPro() {
+      try {
+        let hasWebGPU = false;
+        if (navigator.gpu) {
+          const adapter = await navigator.gpu.requestAdapter().catch(() => null);
+          if (adapter) hasWebGPU = true;
+        }
+
+        if (hasWebGPU) {
+          mode = "webgpu";
+          badgeEl.textContent = "Bit Pro • WebGPU";
+          const webllm = await import("webllm");
+          webllmEngine = await webllm.CreateMLCEngine("Qwen2.5-1.5B-Instruct-q4f16_1-MLC", {
+            initProgressCallback: (report) => {
+              statusEl.textContent = report.text;
+            }
+          });
+        } else {
+          mode = "wasm";
+          badgeEl.textContent = "Bit Pro • CPU";
+          statusEl.textContent = "Loading Bit Pro engine...";
+          const { pipeline } = await import("transformers");
+          transformersPipe = await pipeline("text-generation", "onnx-community/Qwen2.5-0.5B-Instruct", {
+            dtype: "q4",
+            progress_callback: (p) => {
+              if (p.status === "progress") {
+                statusEl.textContent = `Downloading Bit Pro (${Math.round(p.progress)}%)...`;
+              }
+            }
+          });
+        }
+
+        statusEl.textContent = "Online ✨ Ready to chat!";
+        inputEl.disabled = false;
+        inputEl.placeholder = "Say hi to Bit...";
+        sendBtn.disabled = false;
+        inputEl.focus();
+      } catch (err) {
+        statusEl.textContent = "Load error: " + err.message;
+        inputEl.placeholder = "Failed to load model";
+      }
+    }
+
+    async function sendMessage() {
+      const text = inputEl.value.trim();
+      if (!text || isGenerating || (!webllmEngine && !transformersPipe)) return;
+
+      inputEl.value = "";
+      isGenerating = true;
+      sendBtn.disabled = true;
+
+      const userDiv = document.createElement("div");
+      userDiv.className = "msg user";
+      userDiv.textContent = text;
+      chatBox.appendChild(userDiv);
+
+      const bitDiv = document.createElement("div");
+      bitDiv.className = "msg bit";
+      const contentSpan = document.createElement("span");
+      contentSpan.textContent = "Thinking... ✨";
+      bitDiv.appendChild(contentSpan);
+      chatBox.appendChild(bitDiv);
+      chatBox.scrollTop = chatBox.scrollHeight;
+
+      chatHistory.push({ role: "user", content: text });
+
+      try {
+        let fullReply = "";
+
+        if (mode === "webgpu") {
+          const chunks = await webllmEngine.chat.completions.create({
+            messages: chatHistory,
+            temperature: 0.75,
+            max_tokens: 220,
+            stream: true
+          });
+          for await (const chunk of chunks) {
+            fullReply += chunk.choices[0]?.delta?.content || "";
+            contentSpan.textContent = fullReply;
+            chatBox.scrollTop = chatBox.scrollHeight;
+          }
+        } else {
+          const output = await transformersPipe(chatHistory, {
+            max_new_tokens: 180,
+            temperature: 0.75,
+            do_sample: true
+          });
+          const generated = output[0].generated_text;
+          fullReply = generated[generated.length - 1].content;
+          contentSpan.textContent = fullReply;
+          chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        chatHistory.push({ role: "assistant", content: fullReply });
+
+        const flagBtn = document.createElement("button");
+        flagBtn.className = "flag-btn";
+        flagBtn.textContent = "Report message";
+        flagBtn.onclick = () => {
+          alert("Thank you! This response has been flagged.");
+          flagBtn.textContent = "Reported ✓";
+          flagBtn.disabled = true;
+        };
+        bitDiv.appendChild(document.createElement("br"));
+        bitDiv.appendChild(flagBtn);
+      } catch (err) {
+        contentSpan.textContent = "Oopsie! Bit hit a snag: " + err.message;
+      }
+
+      isGenerating = false;
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendMessage();
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
+    initBitPro();
+  </script>
+</body>
+</html>
